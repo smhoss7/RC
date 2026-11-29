@@ -20,6 +20,7 @@
 #define MAX_UDP_REPLY    2048        /* RLS carries up to 50 filenames */
 #define TCP_TIMEOUT_S    5
 #define MAX_TCP_REPLY    (1 << 20)   /* safety cap for RVR replies */
+#define DOWNLOAD_DIR     "get"       /* folder where downloaded files are stored */
 
 /** Directory Server Configuration */
 typedef struct {
@@ -67,6 +68,36 @@ int  send_tcp_request(const char *ds_ip, const char *ds_port,
                       const char *request, char **reply_out);
 
 
+/* Return codes of peer_download() */
+#define PEER_OK         0    /* file received and stored                    */
+#define PEER_NET_ERR   -1    /* could not connect / connection broke        */
+#define PEER_NOK        1    /* peer answered "RGT NOK" (file not available) */
+#define PEER_PROTO_ERR  2    /* peer answered "RGT ERR" or a malformed reply */
+#define PEER_FILE_ERR   3    /* could not write the file locally            */
+
+/* Peer-to-peer (TCP) */
+
+/** Creates the TCP socket where this User accepts file-transfer requests
+ * (bind + listen on peer_port) and makes finished children be reaped.
+ * @return the listening socket, or -1 on failure
+ */
+int  setup_peer_listener(const char *peer_port);
+
+/** Accepts one pending connection on listen_fd and serves it (GET -> RGT)
+ * in a child process, so the main process keeps handling the keyboard,
+ * the UDP/TCP requests to the DS and other incoming peers.
+ */
+void accept_peer_connection(int listen_fd);
+
+/** Downloads filename from the peer at ip:port (GET / RGT).
+ * The file is stored in the DOWNLOAD_DIR folder ("get/", created if it
+ * does not exist) with the name filename.
+ * On PEER_OK, *size_out holds the number of bytes received.
+ * @return one of the PEER_* codes
+ */
+int  peer_download(const char *ip, const char *port,
+                   const char *filename, long *size_out);
+
 /* Wire Protocol Builders */
 void build_login_msg(char *out, size_t out_size,
                      const char *uid, const char *password,
@@ -83,6 +114,9 @@ void build_remove_msg(char *out, size_t out_size,
                       const char *filename);
 void build_list_msg(char *out, size_t out_size);
 void build_versions_msg(char *out, size_t out_size, const char *filename);
+void build_where_msg(char *out, size_t out_size,
+                     const char *filename, const char *uid);
+void build_get_msg(char *out, size_t out_size, const char *filename);
 
 /** Parses a status reply
  * @return 0 on success, -1 on failure
