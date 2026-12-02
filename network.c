@@ -612,6 +612,12 @@ int peer_download(const char *ip, const char *port,
     }
 
     d = read_token(sockfd, sz, sizeof(sz), 1);
+
+    if (d < 0) {
+    close(sockfd);
+    return PEER_PROTO_ERR;
+    }
+
     size_t szlen = strlen(sz);
     if (d < 0 || szlen < 1 || szlen > 8) {
         close(sockfd);
