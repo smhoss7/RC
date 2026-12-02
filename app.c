@@ -11,6 +11,11 @@
 #include <unistd.h>
 #include <sys/select.h>
 #include <sys/stat.h>
+#include <sys/types.h>
+#include <signal.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 
 
 static int check_uid(const char *str, size_t expected_len) {
@@ -77,7 +82,6 @@ static void print_help(void) {
         "  remove filename\n"
         "  list\n"
         "  versions filename\n"
-        "  where filename UID\n"
         "  get filename [UID]\n"
         "  exit\n");
 }
@@ -553,32 +557,9 @@ static int locate_peer(const DSConfig *cfg, const char *filename,
         return -1;
     }
 
-    strncpy(ip, pip, ip_size - 1);     ip[ip_size - 1] = '\0';
-    strncpy(port, pport, port_size - 1); port[port_size - 1] = '\0';
+    snprintf(ip, ip_size, "%s", pip);
+    snprintf(port, port_size, "%s", pport);
     return 0;
-}
-
-static void handle_where(const DSConfig *cfg, const char *filename,
-                         const char *uid) {
-    if (!check_filename(filename)) {
-        printf("Invalid filename: up to %d characters, \"name.ext\" with a "
-               "3-character extension (letters, digits, '-', '_').\n",
-               MAX_FILENAME_LEN);
-        return;
-    }
-    if (!check_uid(uid, UID_LEN)) {
-        printf("Invalid UID: must be %d digits.\n", UID_LEN);
-        return;
-    }
-
-    char ip[64], port[16];
-    int r = locate_peer(cfg, filename, uid, ip, sizeof(ip), port, sizeof(port));
-    if (r == 0) {
-        printf("User %s shares \"%s\" at %s:%s\n", uid, filename, ip, port);
-    } else if (r == 1) {
-        printf("User %s is not publishing \"%s\" or is not online.\n",
-               uid, filename);
-    }
 }
 
 /* get filename [UID]
@@ -719,6 +700,24 @@ void command_loop(const DSConfig *cfg, UserSession *sess) {
                cfg->peer_port);
         return;
     }
+    /* The peer server runs in its own process, so that incoming GET
+     * requests are answered even while this process is busy with a
+     * command (e.g. a "get" waiting for an unreachable peer). */
+    fflush(stdout);                     /* do not duplicate buffered output */
+    pid_t srv_pid = fork();
+    if (srv_pid < 0) {
+        perror("fork");
+        close(listen_fd);
+        return;
+    }
+    if (srv_pid == 0) {
+#ifdef __linux__
+        prctl(PR_SET_PDEATHSIG, SIGTERM);   /* die with the main process */
+#endif
+        for (;;) accept_peer_connection(listen_fd);
+    }
+    close(listen_fd);
+
     /* stdin is read with select(), so stdio must not buffer extra lines */
     setvbuf(stdin, NULL, _IONBF, 0);
 
@@ -737,16 +736,11 @@ void command_loop(const DSConfig *cfg, UserSession *sess) {
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(STDIN_FILENO, &rfds);
-        FD_SET(listen_fd, &rfds);
-        int maxfd = (listen_fd > STDIN_FILENO) ? listen_fd : STDIN_FILENO;
 
-        if (select(maxfd + 1, &rfds, NULL, NULL, NULL) < 0) {
+        if (select(STDIN_FILENO + 1, &rfds, NULL, NULL, NULL) < 0) {
             if (errno == EINTR) continue;
             perror("select");
             break;
-        }
-        if (FD_ISSET(listen_fd, &rfds)) {
-            accept_peer_connection(listen_fd);   /* served by a child */
         }
         if (!FD_ISSET(STDIN_FILENO, &rfds)) continue;
         show_prompt = 1;
@@ -814,14 +808,6 @@ void command_loop(const DSConfig *cfg, UserSession *sess) {
             }
             handle_versions(cfg, filename);
 
-        } else if (strcmp(cmd, "where") == 0) {
-            char filename[64] = {0}, uid[64] = {0};
-            if (sscanf(rest, "%63s %63s", filename, uid) != 2) {
-                printf("Format: where filename UID\n");
-                continue;
-            }
-            handle_where(cfg, filename, uid);
-
         } else if (strcmp(cmd, "get") == 0) {
             char filename[64] = {0}, uid[64] = {0};
             int n = sscanf(rest, "%63s %63s", filename, uid);
@@ -844,6 +830,6 @@ void command_loop(const DSConfig *cfg, UserSession *sess) {
         }
     }
 
-    close(listen_fd);
+    kill(srv_pid, SIGTERM);              /* stop the peer server */
     printf("Bye! <3\n");
 }

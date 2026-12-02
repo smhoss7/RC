@@ -498,6 +498,13 @@ static void serve_peer(int fd, const char *peer_ip) {
     if (ok && write_all(fd, "\n", 1) != 0) ok = 0;
     close(ffd);
 
+    /* the requesting side closes the connection: wait for
+     * its EOF (bounded by the receive timeout) before closing ours */
+    if (ok) {
+        char tail;
+        while (read(fd, &tail, 1) > 0) { }
+    }
+
     if (ok) {
         printf("\n[peer %s] sent \"%s\" (%ld bytes)\n> ", peer_ip, fname, fsize);
     } else {
