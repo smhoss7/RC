@@ -445,6 +445,13 @@ static void serve_peer(int fd, const char *peer_ip) {
     size_t rl = strlen(req);
     if (rl > 0 && req[rl - 1] == '\r') req[rl - 1] = '\0';
 
+    if (strncmp(req, "GET ", 4) != 0 || !check_peer_filename(req + 4)) {
+        write_all(fd, "RGT ERR\n", 8);
+        printf("\n[peer %s] invalid request ignored\n> ", peer_ip);
+        fflush(stdout);
+        return;
+    }
+    
     char cmd[16], fname[64], extra[16];
     int n = sscanf(req, "%15s %63s %15s", cmd, fname, extra);
     if (n != 2 || strcmp(cmd, "GET") != 0 || !check_peer_filename(fname)) {
