@@ -127,7 +127,7 @@ static void handle_login(const DSConfig *cfg, UserSession *sess,
         strncpy(sess->password, password, PASSWORD_LEN); 
         sess->password[PASSWORD_LEN] = '\0';
     } else if (strcmp(status, "REG") == 0) {
-        printf("New user registered and logged in.\n");
+        printf("New user registered and logged in.\n\nWelcome, %s!\n", uid);
         sess->logged_in = 1;
         strncpy(sess->uid, uid, UID_LEN); sess->uid[UID_LEN] = '\0';
         strncpy(sess->password, password, PASSWORD_LEN); sess->password[PASSWORD_LEN] = '\0';
@@ -162,7 +162,7 @@ static void handle_logout(const DSConfig *cfg, UserSession *sess) {
     }
 
     if (strcmp(status, "OK") == 0) {
-        printf("You are now logged out. Goodbye %s!\n", sess->uid);
+        printf("You are now logged out.\n\nCome back soon, %s!\n", sess->uid);
         sess->logged_in = 0;
         memset(sess->uid, 0, sizeof(sess->uid));
         memset(sess->password, 0, sizeof(sess->password));
@@ -208,7 +208,7 @@ static void handle_unregister(const DSConfig *cfg, UserSession *sess) {
     }
 
     if (strcmp(status, "OK") == 0) {
-        printf("Successful unregister.\n");
+        printf("Successful unregister.\n\nGoodbye!\n");
         sess->logged_in = 0;
         memset(sess->uid, 0, sizeof(sess->uid));
         memset(sess->password, 0, sizeof(sess->password));
@@ -678,7 +678,7 @@ static void handle_get(const DSConfig *cfg, const UserSession *sess,
             printf("The only publisher of \"%s\" is you (%s): the file is "
                    "already on this machine.\n", filename, sess->uid);
         else if (skipped_offline > 0)
-            printf("Nobody else is online to share \"%s\" right now "
+            printf("Noone is online to share \"%s\", at the moment "
                    "(%d offline publisher(s)%s). Try again later.\n",
                    filename, skipped_offline,
                    skipped_self ? ", and the other one is you" : "");
