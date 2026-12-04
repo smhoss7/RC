@@ -1,6 +1,6 @@
 NetBoX - User Application
 Redes de Computadores 2026/2027 - LEIC Alameda
-Group: 431
+Group: 031
 Students: <110516> <Mafalda Dias>
           <115782> <SeyedMohammad Hosseini>
 
@@ -54,7 +54,6 @@ directory and with a different peerport.
   remove filename          stop publishing a file                   [UDP]
   list                     list the files known by the DS           [UDP]
   versions filename        list the users publishing a file         [TCP]
-  where filename UID       show the IP and port of a publisher      [UDP]
   get filename [UID]       download a file from another user   [TCP, P2P]
   exit                     leave the application (only after logout)
 
